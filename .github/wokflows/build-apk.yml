@@ -1,0 +1,54 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar o Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar o projeto
+        id: prep
+        run: |
+          if [ -f gradlew ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            unzip -q ./*.zip -d projeto
+            echo "dir=$(dirname "$(find projeto -name gradlew -print -quit)")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Gerar o APK
+        working-directory: ${{ steps.prep.outputs.dir }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Guardar o APK (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BloqueioTV-apk
+          path: ${{ steps.prep.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publicar o APK numa Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "apk-${{ github.run_number }}" \
+            "${{ steps.prep.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk" \
+            --title "Bloqueio TV (versão ${{ github.run_number }})" \
+            --notes "APK de teste do Bloqueio TV. Instale na Google TV (veja o README)." \
+            --target "${{ github.sha }}"
